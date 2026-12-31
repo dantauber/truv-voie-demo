@@ -1,6 +1,6 @@
 # Cedar & Stone Bank: Truv income verification in a loan application
 
-A working prototype of a bank's personal loan application with Truv income and employment verification (VOIE) built into the flow. The borrower fills in the application, connects their payroll account in Truv Bridge without leaving the page, and the bank gets verified employer, income and paystub data plus a VOIE report. It uses Truv Embedded Orders and was built as a case study for a Truv Solutions Architect role, modeled on the Truv and nCino integration. Cedar & Stone Bank is fictional and the app runs against the Truv sandbox.
+A working prototype of a bank's personal loan application with Truv income and employment verification (VOIE) built into the flow. The borrower fills in the application, connects their payroll account in Truv Bridge without leaving the page, and the bank gets verified employer, income and paystub data plus a VOIE report. It uses Truv Embedded Orders and was built as a solutions engineering case study, modeled on the Truv and nCino integration. Cedar & Stone Bank is fictional and the app runs against the Truv sandbox.
 
 ## Live demo
 
@@ -10,6 +10,8 @@ The demo runs on AWS Lambda. The first request after a quiet period can take a s
 
 The site asks for a user name and password first. They are shared with reviewers separately.
 
+[Watch the 5-minute video walkthrough (Loom)](https://www.loom.com/share/16d78deb505248aa8aacc459bd8dc921): the full borrower flow, with no login needed. It was recorded on an earlier host, so the address shown is different.
+
 Sandbox login inside Truv Bridge:
 
 1. Pick any payroll provider (for example ADP) or "Truv Payroll Provider".
@@ -17,6 +19,16 @@ Sandbox login inside Truv Bridge:
 3. If asked for a verification code, enter `12345`.
 
 ## How the integration works
+
+```mermaid
+flowchart LR
+    B[Borrower browser] -->|Loan application| F[Flask on AWS Lambda]
+    B -->|Payroll login| TB[Truv Bridge]
+    TB --> T[Truv API]
+    F -->|Create order, get results| T
+    T -->|Signed webhooks| F
+    F <-->|Applications and order status| D[(DynamoDB)]
+```
 
 1. **Create the order.** When the borrower submits "About you", the server calls `POST /v1/orders/` with `products: ["income"]` and stores the order `id`, `user_id` and `bridge_token`.
 2. **Launch Truv Bridge at the VOIE step.** The page loads `https://cdn.truv.com/bridge.js` and calls `TruvBridge.init` with `isOrder: true` and the order's `bridge_token`. The borrower finds their employer and logs in to payroll.
@@ -61,8 +73,6 @@ Locally, all of these go in `.env`. On Lambda they are SAM deploy parameters, ne
 - [Postman collection](postman/): every call in flow order with real sandbox example responses. Import the collection and the `Truv Sandbox` environment, then add your sandbox keys to the environment's current values.
 
 ## Deployment
-
-The live demo runs on AWS Lambda. It was first hosted on Render, and that service has been deleted. `render.yaml` is still in the repository for anyone who wants to run the app as one always-on service, but nothing is deployed from it.
 
 ### Deploy on AWS Lambda
 
