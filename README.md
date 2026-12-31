@@ -6,7 +6,7 @@ A working prototype of a bank's personal loan application with Truv income and e
 
 https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/
 
-The demo runs on AWS Lambda. The first request after a quiet period can take a second or two while the function starts. An earlier copy ran on Render's free tier and is no longer the live demo.
+The demo runs on AWS Lambda. The first request after a quiet period can take a second or two while the function starts.
 
 The site asks for a user name and password first. They are shared with reviewers separately.
 
@@ -52,7 +52,7 @@ All Truv API calls are outbound, so everything except webhooks works locally. To
 | `DYNAMODB_TABLE` | With `dynamodb` | Table name. Set by the Lambda template. |
 | `SAVE_SAMPLES` | No | Default `1`: save real Truv payloads to `samples/`. Set to `0` on read-only disks (Lambda). |
 
-Locally, all of these go in `.env`. On Render and Lambda they are set in the platform, never in the repo.
+Locally, all of these go in `.env`. On Lambda they are SAM deploy parameters, never in the repo.
 
 ## Documentation
 
@@ -62,35 +62,13 @@ Locally, all of these go in `.env`. On Render and Lambda they are set in the pla
 
 ## Deployment
 
-The live demo runs on AWS Lambda. The same code also runs on Render, which hosted the first version. Only environment variables differ:
-
-| | Render | AWS Lambda |
-|---|---|---|
-| Runs as | One always-on gunicorn process | Function started on demand, gunicorn behind the AWS Lambda Web Adapter |
-| Storage | `file` (memory plus `data/store.json`) | `dynamodb` (table created by the template) |
-| Idle behavior | Free tier sleeps after about 15 minutes, about a minute to wake | Cold start of a second or two, no sleep |
-| Config | `render.yaml` | `deploy/lambda/template.yaml` and `Makefile` |
-
-Truv sends webhooks to one URL. Register the URL of the platform you are demoing.
-
-### Deploy on Render
-
-`render.yaml` defines one free web service (Python 3.13 from `.python-version`, gunicorn with one worker, health check on `/health`).
-
-1. In Render, choose New, Blueprint, and connect this repository.
-2. Enter `TRUV_CLIENT_ID`, `TRUV_SECRET`, `DEMO_USER` and `DEMO_PASSWORD` when asked. Leave the last two empty to turn the login off.
-3. Every push to `main` deploys.
-4. Register `https://<your-service>.onrender.com/webhooks/truv` with Truv for `order-status-updated`, `task-status-updated` and `order-finalized`.
-
-For a service created before the login was added, Render does not prompt again. Add `DEMO_USER` and `DEMO_PASSWORD` under the service's Environment tab.
-
-The free service sleeps after about 15 minutes idle. To keep it awake, ping `https://<your-service>.onrender.com/health` every 5 minutes with an uptime monitor such as UptimeRobot, and open the site a minute before a demo.
+The live demo runs on AWS Lambda. It was first hosted on Render, and that service has been deleted. `render.yaml` is still in the repository for anyone who wants to run the app as one always-on service, but nothing is deployed from it.
 
 ### Deploy on AWS Lambda
 
 `deploy/lambda/template.yaml` is an AWS SAM template. It creates:
 
-- A Python 3.13 Lambda function that runs the same gunicorn command as Render, through the [AWS Lambda Web Adapter](https://github.com/aws/aws-lambda-web-adapter) layer.
+- A Python 3.13 Lambda function that runs the app with gunicorn, through the [AWS Lambda Web Adapter](https://github.com/aws/aws-lambda-web-adapter) layer.
 - A public Function URL (HTTPS). The app's own login page protects the pages. The app does not use HTTP Basic Auth because the Function URL renames the `WWW-Authenticate` response header, so browsers never show the Basic Auth prompt.
 - A DynamoDB table (on-demand billing) for applications, with a `user_id` index for webhook matching.
 
@@ -105,7 +83,7 @@ sam deploy --guided
 
 The guided deploy asks for a stack name (for example `truv-voie-demo`), a region, and the parameters `TruvClientId`, `TruvSecret`, `DemoUser` and `DemoPassword`. If it asks whether a function URL without authentication is okay, answer yes: the app handles the login. It saves your answers to `samconfig.toml`, which is in `.gitignore`. Later deploys need only `sam build ... && sam deploy`.
 
-The stack outputs `SiteUrl` and `WebhookUrl`. Register `WebhookUrl` with Truv for the three events above.
+The stack outputs `SiteUrl` and `WebhookUrl`. Register `WebhookUrl` with Truv for `order-status-updated`, `task-status-updated` and `order-finalized`.
 
 Logs (including the `WEBHOOK_SAMPLE` lines) go to CloudWatch:
 
@@ -119,4 +97,4 @@ Cost at demo traffic is within the AWS free tier for Lambda and DynamoDB. The We
 
 ## Limits of the prototype
 
-On Render, state is kept in memory and in `data/store.json`, which Render's free disk wipes on restart, so one gunicorn worker is used on purpose. On Lambda, state is in DynamoDB and survives restarts, but each application is one item, and DynamoDB caps an item at 400 KB, which is plenty for a demo. A production build would also add retention rules, encryption settings and monitoring. See the Solution Design Document, Appendix C.
+Locally, state is kept in memory and in `data/store.json`, so one gunicorn worker is used on purpose. On Lambda, state is in DynamoDB and survives restarts, but each application is one item, and DynamoDB caps an item at 400 KB, which is plenty for a demo. A production build would also add retention rules, encryption settings and monitoring. See the Solution Design Document, Appendix C.

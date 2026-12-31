@@ -42,7 +42,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Cedar & Stone POS (Render)\",\n  \"webhook_url\": \"{{webhook_url}}\",\n  \"events\": [\n    \"task-status-updated\",\n    \"order-status-updated\",\n    \"order-finalized\"\n  ],\n  \"env_type\": \"sandbox\"\n}",
+              "raw": "{\n  \"name\": \"Cedar & Stone POS\",\n  \"webhook_url\": \"{{webhook_url}}\",\n  \"events\": [\n    \"task-status-updated\",\n    \"order-status-updated\",\n    \"order-finalized\"\n  ],\n  \"env_type\": \"sandbox\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
