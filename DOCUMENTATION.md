@@ -50,8 +50,8 @@ verified income and employment data it can underwrite on.
 ## 2. Architecture
 
 The prototype is one Flask service (Python 3.13, gunicorn). The live demo runs on AWS Lambda
-behind the AWS Lambda Web Adapter, with application state in DynamoDB. It first ran as one
-always-on service on Render, and the same code still runs there. The frontend is
+behind the AWS Lambda Web Adapter, with application state in DynamoDB. It was first
+hosted as one always-on service on Render, which has since been deleted. The frontend is
 server-rendered HTML with plain JavaScript and no build step.
 
 ```mermaid
@@ -65,7 +65,7 @@ flowchart LR
 
 **Why one service.** Webhooks arrive in their own requests, separate from the borrower's
 session. The webhook handler and the pages are one codebase, and every event shows up in one
-log stream. On Render, one long-running process lets them share in-memory state. On Lambda,
+log stream. Locally, one long-running process lets them share in-memory state. On Lambda,
 requests can land on different instances, so order status is kept in DynamoDB instead. The
 serverless design is described in [section 12](#12-production-considerations).
 
@@ -305,7 +305,7 @@ kept in a short "unmatched" list instead of being dropped.
 | `order-status-updated` | A suborder (one employer) changes status, for example to `completed` | Stores the order status. |
 | `order-finalized` | The whole order is terminal. No further data collection or refresh. | Marks the order final. |
 
-### 6.4 Observed timing (sandbox run on Render)
+### 6.4 Observed timing (sandbox run on the first host, Render)
 
 ```
 16:35:30  task-status-updated  login
@@ -390,8 +390,7 @@ page instead of HTTP Basic Auth because the AWS Lambda Function URL renames the
 | `DEMO_USER`, `DEMO_PASSWORD` | No | Site login page. Leave either empty to turn the login off. |
 
 Locally, these are read from `.env`, which is ignored by git. `.env.example` lists the names
-with empty values. On Lambda, they are SAM deploy parameters. On Render, they are set in the
-dashboard. `STORE_BACKEND`, `DYNAMODB_TABLE` and `SAVE_SAMPLES` are described in `README.md`.
+with empty values. On Lambda, they are SAM deploy parameters. `STORE_BACKEND`, `DYNAMODB_TABLE` and `SAVE_SAMPLES` are described in `README.md`.
 
 ### Run locally
 
@@ -415,20 +414,9 @@ borrower flow works locally. Only webhooks need the public deployment.
 - The stack outputs `SiteUrl` and `WebhookUrl`. Register `WebhookUrl` with Truv.
 - Logs, including `WEBHOOK_SAMPLE` lines, go to CloudWatch.
 
-### Deploy on Render
-
-- `render.yaml` defines one free web service. It runs
-  `pip install -r requirements.txt`, then
-  `gunicorn app:app --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT`, with health
-  check `/health`.
-- Python comes from `.python-version` (3.13).
-- Pushes to `main` deploy automatically.
-- Free services sleep after about 15 minutes idle and take 30 to 60 seconds to wake. An
-  uptime monitor pings `/health` every 5 minutes.
-
 ### Why one worker
 
-With the file store (Render and local runs), application state lives in process memory, mirrored to `data/store.json`. More than one
+With the file store (local runs), application state lives in process memory, mirrored to `data/store.json`. More than one
 worker would split that state. Eight threads handle concurrent requests.
 
 ## 10. Testing and QA checklist
@@ -482,7 +470,7 @@ curl -X POST https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aw
 | 9 | Review page opened before data is ready | "Finishing your verification" state, refresh shows data | To test |
 | 10 | Expired order (over 3 days) | Clear error, new order needed | To test |
 | 11 | bridge.js blocked (ad blocker or CSP) | "Verification unavailable" message | To test |
-| 12 | Cold start (Lambda, or Render free tier) | First request is slow but succeeds. Webhooks retried by Truv if missed. | To test |
+| 12 | Cold start (Lambda) | First request is slow but succeeds. Webhooks retried by Truv if missed. | To test |
 | 13 | Duplicate webhook delivery | Handled without side effects (idempotent) | Production item |
 
 ### Success criteria
@@ -511,8 +499,8 @@ integration team.
    never fired and the borrower could never start. Enable the button right after `init()`.
 3. **Order-level webhooks arrive after Bridge completes.** `order-status-updated` came
    about 29 seconds after `COMPLETED`. Don't block the borrower on it.
-4. **Free hosting has an ephemeral disk.** Render's free tier wipes local files on
-   restart, so applications from earlier sessions disappear. The handler also logs each
+4. **Free hosting has an ephemeral disk.** Render's free tier, the first host, wiped local
+   files on restart, so applications from earlier sessions disappeared. The handler also logs each
    webhook body as a single `WEBHOOK_SAMPLE` line, so payloads can be recovered from the
    logs. The live demo now runs on Lambda with DynamoDB, so state survives restarts.
 
@@ -520,14 +508,14 @@ integration team.
 
 | Area | Prototype | Production recommendation |
 | --- | --- | --- |
-| Storage | DynamoDB on Lambda. Memory plus a JSON file, one worker, on Render | Database table for applications, orders and webhook events. Index on `user_id` and `order_id`. |
+| Storage | DynamoDB on Lambda. Memory plus a JSON file, one worker, for local runs | Database table for applications, orders and webhook events. Index on `user_id` and `order_id`. |
 | Webhook handling | Process inline | Verify, store the raw event, return 200 at once. Process from a queue. |
 | Idempotency | Not handled | Deduplicate on `webhook_id`. Make status updates monotonic. |
 | Missed webhooks | Truv retries | Also reconcile: poll `GET /v1/orders/{id}/` for orders stuck in progress. |
 | Data retention | Samples on disk | Keep only what underwriting needs. Encrypt at rest. Set a retention policy. Don't log income or PII. |
 | Secrets | Env vars | Secret manager, key rotation, separate sandbox and production keys |
 | Monitoring | Logs | Alerts on webhook signature failures, task error statuses and order expiry |
-| Hosting | One Lambda function (first version on one Render service) | Bank's cloud or on-premises platform, more than one instance |
+| Hosting | One Lambda function | Bank's cloud or on-premises platform, more than one instance |
 
 ### Serverless option
 
@@ -568,7 +556,11 @@ static/verify.js        Bridge init and event handling
 static/dev_panel.js     "Behind the scenes" timeline polling
 static/apply.js, review.js, styles.css
 postman/                Postman collection and environment (no secrets)
-render.yaml             Render service definition
+store.py                Storage backends: file (local) and DynamoDB (Lambda)
+templates/login.html    Site login page
+deploy/lambda/          AWS SAM template and startup script (live demo)
+Makefile                Packages the app for `sam build`
+render.yaml             Render service definition (not deployed)
 requirements.txt        Pinned Python dependencies
 .python-version         3.13
 .env.example            Variable names with empty values
