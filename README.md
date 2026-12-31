@@ -10,7 +10,7 @@ The demo runs on AWS Lambda. The first request after a quiet period can take a s
 
 The site asks for a user name and password first. They are shared with reviewers separately.
 
-[Watch the 5-minute video walkthrough (Loom)](https://www.loom.com/share/16d78deb505248aa8aacc459bd8dc921): the full borrower flow, with no login needed. It was recorded on an earlier host, so the address shown is different.
+[Watch the 5-minute video walkthrough (Loom)](https://www.loom.com/share/16d78deb505248aa8aacc459bd8dc921): the full borrower flow, with no login needed. In the video I play the role of a Truv technical account manager presenting to a fictional bank. It was recorded on an earlier host, so the address shown is different.
 
 Sandbox login inside Truv Bridge:
 
