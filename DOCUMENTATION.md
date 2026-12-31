@@ -2,7 +2,7 @@
 
 This is the technical documentation for a prototype that embeds Truv income and employment
 verification (VOIE) in a bank's custom loan application point-of-sale (POS). It was built as
-a case study for a Truv Solutions Architect role, modeled on the Truv and nCino integration.
+a solutions engineering case study, modeled on the Truv and nCino integration.
 Cedar & Stone Bank is a fictional lender. The prototype runs against the Truv sandbox.
 
 - Live demo: https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/
@@ -560,7 +560,6 @@ store.py                Storage backends: file (local) and DynamoDB (Lambda)
 templates/login.html    Site login page
 deploy/lambda/          AWS SAM template and startup script (live demo)
 Makefile                Packages the app for `sam build`
-render.yaml             Render service definition (not deployed)
 requirements.txt        Pinned Python dependencies
 .python-version         3.13
 .env.example            Variable names with empty values
