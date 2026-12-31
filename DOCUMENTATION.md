@@ -5,7 +5,7 @@ verification (VOIE) in a bank's custom loan application point-of-sale (POS). It 
 a case study for a Truv Solutions Architect role, modeled on the Truv and nCino integration.
 Cedar & Stone Bank is a fictional lender. The prototype runs against the Truv sandbox.
 
-- Live demo: https://truv-voie-demo.onrender.com
+- Live demo: https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/
 - Quick start: see `README.md`
 
 ## Contents
@@ -49,12 +49,14 @@ verified income and employment data it can underwrite on.
 
 ## 2. Architecture
 
-The prototype is one always-on Flask service (Python 3.13, gunicorn) hosted on Render. The
-frontend is server-rendered HTML with plain JavaScript and no build step.
+The prototype is one Flask service (Python 3.13, gunicorn). The live demo runs on AWS Lambda
+behind the AWS Lambda Web Adapter, with application state in DynamoDB. It first ran as one
+always-on service on Render, and the same code still runs there. The frontend is
+server-rendered HTML with plain JavaScript and no build step.
 
 ```mermaid
 flowchart LR
-    B[Borrower browser] -- HTML pages, form posts --> S[POS backend<br/>Flask on Render]
+    B[Borrower browser] -- HTML pages, form posts --> S[POS backend<br/>Flask on AWS Lambda]
     B -- loads bridge.js, opens Bridge --> T1[Truv Bridge<br/>cdn.truv.com / my.truv.com]
     S -- POST /v1/orders/<br/>GET /v1/orders/id/ --> API[Truv API<br/>prod.truv.com/v1]
     API -- webhooks, signed --> S
@@ -62,10 +64,10 @@ flowchart LR
 ```
 
 **Why one service.** Webhooks arrive in their own requests, separate from the borrower's
-session. With one long-running service, the webhook handler and the pages share in-memory
-state, and every event shows up in one log stream. A serverless design would need an
-external store for order status. That option is described in
-[section 12](#12-production-considerations).
+session. The webhook handler and the pages are one codebase, and every event shows up in one
+log stream. On Render, one long-running process lets them share in-memory state. On Lambda,
+requests can land on different instances, so order status is kept in DynamoDB instead. The
+serverless design is described in [section 12](#12-production-considerations).
 
 **Why Python and Flask.** It matches what many lender back-office teams run, and the backend
 logic is small: two Truv API calls and one webhook endpoint. Bridge is a browser script, so
@@ -129,8 +131,8 @@ Sandbox or production is decided by which keys are sent, not by the URL.
 
 ```json
 {
-  "name": "Cedar & Stone POS (Render)",
-  "webhook_url": "https://truv-voie-demo.onrender.com/webhooks/truv",
+  "name": "Cedar & Stone POS",
+  "webhook_url": "https://<site-url>/webhooks/truv",
   "env_type": "sandbox",
   "events": ["task-status-updated", "order-status-updated", "order-finalized"],
   "enabled": true
@@ -357,7 +359,7 @@ a borrower-facing summary.
 | GET | `/apply/{order_id}/submitted` | Confirmation |
 | GET | `/apply/{order_id}/timeline` | JSON for the "Behind the scenes" panel |
 | POST | `/webhooks/truv` | Truv webhook receiver |
-| GET | `/health` | Health check for Render and uptime monitoring |
+| GET | `/health` | Health check for hosting and uptime monitoring |
 | GET, POST | `/login` | Site login page (only when `DEMO_USER` and `DEMO_PASSWORD` are set) |
 | POST | `/logout` | Ends the login session |
 | GET | `/robots.txt` | Asks search engines not to crawl the site |
@@ -388,7 +390,8 @@ page instead of HTTP Basic Auth because the AWS Lambda Function URL renames the
 | `DEMO_USER`, `DEMO_PASSWORD` | No | Site login page. Leave either empty to turn the login off. |
 
 Locally, these are read from `.env`, which is ignored by git. `.env.example` lists the names
-with empty values. On Render, they are set in the dashboard.
+with empty values. On Lambda, they are SAM deploy parameters. On Render, they are set in the
+dashboard. `STORE_BACKEND`, `DYNAMODB_TABLE` and `SAVE_SAMPLES` are described in `README.md`.
 
 ### Run locally
 
@@ -401,6 +404,16 @@ cp .env.example .env        # fill in the two Truv values
 
 Port 5000 is avoided because macOS AirPlay uses it. All Truv calls are outbound, so the full
 borrower flow works locally. Only webhooks need the public deployment.
+
+### Deploy on AWS Lambda (live demo)
+
+- `deploy/lambda/template.yaml` is an AWS SAM template. It creates a Python 3.13 function that
+  runs the same gunicorn command behind the AWS Lambda Web Adapter, a public Function URL, and
+  a DynamoDB table with a `user_id` index for webhook matching.
+- Deploy with `sam build --template-file deploy/lambda/template.yaml --build-in-source`, then
+  `sam deploy --guided`. Full steps are in `README.md`.
+- The stack outputs `SiteUrl` and `WebhookUrl`. Register `WebhookUrl` with Truv.
+- Logs, including `WEBHOOK_SAMPLE` lines, go to CloudWatch.
 
 ### Deploy on Render
 
@@ -415,7 +428,7 @@ borrower flow works locally. Only webhooks need the public deployment.
 
 ### Why one worker
 
-Application state lives in process memory, mirrored to `data/store.json`. More than one
+With the file store (Render and local runs), application state lives in process memory, mirrored to `data/store.json`. More than one
 worker would split that state. Eight threads handle concurrent requests.
 
 ## 10. Testing and QA checklist
@@ -450,8 +463,8 @@ work with any of them. The completed run in this document used ADP. Truv's docs 
 
 ```bash
 ./test.sh                                                   # create order returns 201
-curl https://truv-voie-demo.onrender.com/health             # {"status":"ok"}
-curl -X POST https://truv-voie-demo.onrender.com/webhooks/truv -d '{}'   # 401
+curl https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/health   # {"status":"ok"}
+curl -X POST https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/webhooks/truv -d '{}'   # 401
 ```
 
 ### QA checklist
@@ -469,7 +482,7 @@ curl -X POST https://truv-voie-demo.onrender.com/webhooks/truv -d '{}'   # 401
 | 9 | Review page opened before data is ready | "Finishing your verification" state, refresh shows data | To test |
 | 10 | Expired order (over 3 days) | Clear error, new order needed | To test |
 | 11 | bridge.js blocked (ad blocker or CSP) | "Verification unavailable" message | To test |
-| 12 | Render cold start | First request is slow but succeeds. Webhooks retried by Truv if missed. | To test |
+| 12 | Cold start (Lambda, or Render free tier) | First request is slow but succeeds. Webhooks retried by Truv if missed. | To test |
 | 13 | Duplicate webhook delivery | Handled without side effects (idempotent) | Production item |
 
 ### Success criteria
@@ -501,20 +514,20 @@ integration team.
 4. **Free hosting has an ephemeral disk.** Render's free tier wipes local files on
    restart, so applications from earlier sessions disappear. The handler also logs each
    webhook body as a single `WEBHOOK_SAMPLE` line, so payloads can be recovered from the
-   logs.
+   logs. The live demo now runs on Lambda with DynamoDB, so state survives restarts.
 
 ## 12. Production considerations
 
 | Area | Prototype | Production recommendation |
 | --- | --- | --- |
-| Storage | Memory plus a JSON file, one worker | Database table for applications, orders and webhook events. Index on `user_id` and `order_id`. |
+| Storage | DynamoDB on Lambda. Memory plus a JSON file, one worker, on Render | Database table for applications, orders and webhook events. Index on `user_id` and `order_id`. |
 | Webhook handling | Process inline | Verify, store the raw event, return 200 at once. Process from a queue. |
 | Idempotency | Not handled | Deduplicate on `webhook_id`. Make status updates monotonic. |
 | Missed webhooks | Truv retries | Also reconcile: poll `GET /v1/orders/{id}/` for orders stuck in progress. |
 | Data retention | Samples on disk | Keep only what underwriting needs. Encrypt at rest. Set a retention policy. Don't log income or PII. |
 | Secrets | Env vars | Secret manager, key rotation, separate sandbox and production keys |
 | Monitoring | Logs | Alerts on webhook signature failures, task error statuses and order expiry |
-| Hosting | One Render service | Bank's cloud or on-premises platform, more than one instance |
+| Hosting | One Lambda function (first version on one Render service) | Bank's cloud or on-premises platform, more than one instance |
 
 ### Serverless option
 

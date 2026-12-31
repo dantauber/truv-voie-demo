@@ -4,9 +4,9 @@ A working prototype of a bank's personal loan application with Truv income and e
 
 ## Live demo
 
-https://truv-voie-demo.onrender.com
+https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aws/
 
-The demo runs on Render's free tier, which sleeps after about 15 minutes idle. The first load can take about a minute while it wakes up.
+The demo runs on AWS Lambda. The first request after a quiet period can take a second or two while the function starts. An earlier copy ran on Render's free tier and is no longer the live demo.
 
 The site asks for a user name and password first. They are shared with reviewers separately.
 
@@ -62,7 +62,7 @@ Locally, all of these go in `.env`. On Render and Lambda they are set in the pla
 
 ## Deployment
 
-The same code runs on Render and on AWS Lambda. Only environment variables differ:
+The live demo runs on AWS Lambda. The same code also runs on Render, which hosted the first version. Only environment variables differ:
 
 | | Render | AWS Lambda |
 |---|---|---|
