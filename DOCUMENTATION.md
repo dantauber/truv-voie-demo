@@ -465,8 +465,8 @@ curl -X POST https://4undgkd5eulike6kgg2xk6qewq0oxeoq.lambda-url.us-east-1.on.aw
 | 4 | Unsigned or tampered webhook | 401, nothing stored | Passed |
 | 5 | "Connect" button with `isOrder: true` | Enabled right after init, opens Bridge on click | Passed (after fix) |
 | 6 | Order creation with a borrower email | Order stays `pending`, not `error` (notifications suppressed) | Passed (after fix) |
-| 7 | Borrower closes Bridge before finishing | Warning shown, button changes to "Continue verification", no advance | To test |
-| 8 | Bad login (sandbox error credentials) | Bridge shows the error, `task-status-updated` with an error status, no advance | To test |
+| 7 | Borrower closes Bridge before finishing | Warning shown, button changes to "Continue verification", no advance | Passed |
+| 8 | Bad login (sandbox error credentials) | Bridge shows the error, `task-status-updated` with an error status, no advance | Passed |
 | 9 | Review page opened before data is ready | "Finishing your verification" state, refresh shows data | To test |
 | 10 | Expired order (over 3 days) | Clear error, new order needed | To test |
 | 11 | bridge.js blocked (ad blocker or CSP) | "Verification unavailable" message | To test |
